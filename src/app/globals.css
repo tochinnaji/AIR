@@ -145,6 +145,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .plan-option>.button { width:100%; margin-top:2px; }
 .plan-subscription-status { display:flex; align-items:center; justify-content:space-between; gap:10px; border-top:1px solid var(--line); padding-top:10px; color:var(--slate); font-size:11px; line-height:1.45; }
 .plan-subscription-status .button { width:auto; min-width:fit-content; margin:0; }
+.plan-subscription-status .cancel-subscription { color:var(--danger); border-color:color-mix(in srgb,var(--danger) 42%,var(--line)); background:color-mix(in srgb,var(--danger) 10%,var(--paper)); }
+.plan-subscription-status .cancel-subscription:hover:not(:disabled) { color:#fff; border:2px solid var(--danger); background:color-mix(in srgb,var(--danger) 82%,#7F1D1D); }
 .plan-status-help { margin:0; color:var(--slate); font-size:11px!important; line-height:1.5!important; }
 .entry-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:13px; color:var(--ink); font-size:13px; font-weight:600; }
 .entry-head[draggable="true"],.entry-head[draggable="true"]:active { cursor:pointer; }
