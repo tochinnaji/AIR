@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
-import { sealPaystackToken } from "@/lib/paystack-token";
+import { saveAiSubscription } from "@/lib/paystack-subscription";
 
 export const runtime = "nodejs";
 
@@ -24,7 +24,7 @@ export async function GET(request: Request) {
     const changed = await db.payment.updateMany({ where: { reference, status: "pending" }, data: { status: "paid", paidAt: new Date() } });
     if (changed.count) {
       if (payment.product === "exports") await db.user.update({ where: { id: payment.userId }, data: { exportPremium: true } });
-      if (payment.product === "ai") await db.user.update({ where: { id: payment.userId }, data: { aiSubscriptionUntil: tx.subscription?.next_payment_date ? new Date(tx.subscription.next_payment_date) : new Date(new Date().setMonth(new Date().getMonth() + 1)), ...(typeof tx.subscription?.subscription_code === "string" ? { paystackSubscriptionCode: tx.subscription.subscription_code } : {}), ...(typeof tx.subscription?.email_token === "string" ? { paystackEmailTokenEnc: sealPaystackToken(tx.subscription.email_token) } : {}) } });
+      if (payment.product === "ai") await saveAiSubscription(payment.userId, tx);
     }
   }
   returnTo.searchParams.set("billing", "success");

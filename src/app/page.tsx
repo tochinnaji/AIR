@@ -2,7 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Award, BriefcaseBusiness, ContactRound, FolderKanban, GraduationCap, MoreHorizontal, Sparkles, Wrench } from "lucide-react";
+import { Award, BriefcaseBusiness, ChevronDown, ContactRound, FolderKanban, GraduationCap, Menu, Sparkles, Wrench } from "lucide-react";
 import type { Education, Experience, ResumeData, ResumeSection } from "@/lib/resume";
 import { diallingRegions, emptyEducation, emptyExperience, getNationalPhoneNumber, getPhoneCountryCode, getResumeLocation, getResumePhone, initialResume, locationRegions } from "@/lib/resume";
 import type { ImportedResume } from "@/lib/resume-import";
@@ -68,8 +68,14 @@ export default function Home() {
   const [importPreview, setImportPreview] = useState<{ filename: string; text: string; data: ImportedResume } | null>(null);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [accountSession, setAccountSession] = useState(false);
+  const [aiSubscriptionStatus, setAiSubscriptionStatus] = useState<{ active:boolean; cancellable:boolean; renewalDisabled:boolean; accessUntil:string|null } | null>(null);
+  const [billingStatusLoading, setBillingStatusLoading] = useState(false);
+  const [cancellingAiSubscription, setCancellingAiSubscription] = useState(false);
   const [shareUrl, setShareUrl] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  const sectionPickerRef = useRef<HTMLDetailsElement>(null);
+  const toolbarMoreRef = useRef<HTMLDetailsElement>(null);
+  const dropdownCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const syncRequestId = useRef(0);
   const draggedSection = useRef<ResumeSection | null>(null);
@@ -82,6 +88,34 @@ export default function Home() {
   const exportChecks = getExportChecks(resume);
   const exportNeedsReview = exportChecks.some((check) => !check.complete);
 
+  const closeDropdowns = () => {
+    sectionPickerRef.current?.removeAttribute("open");
+    toolbarMoreRef.current?.removeAttribute("open");
+    if (dropdownCloseTimer.current) clearTimeout(dropdownCloseTimer.current);
+    dropdownCloseTimer.current = null;
+  };
+  const resetDropdownClose = () => {
+    if (!sectionPickerRef.current?.open && !toolbarMoreRef.current?.open) return;
+    if (dropdownCloseTimer.current) clearTimeout(dropdownCloseTimer.current);
+    dropdownCloseTimer.current = setTimeout(closeDropdowns, 6000);
+  };
+
+  useEffect(() => {
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Node && [sectionPickerRef.current, toolbarMoreRef.current].some((menu) => menu?.open && menu.contains(target))) {
+        resetDropdownClose();
+        return;
+      }
+      closeDropdowns();
+    };
+    document.addEventListener("pointerdown", closeOnOutsideClick, true);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsideClick, true);
+      if (dropdownCloseTimer.current) clearTimeout(dropdownCloseTimer.current);
+    };
+  }, []);
+
   useEffect(() => {
     try {
       const raw = localStorage.getItem(storageKey);
@@ -89,6 +123,20 @@ export default function Home() {
     } catch { /* retain the starter resume if browser storage is unavailable */ }
     void fetch("/api/auth/session").then((r) => r.json()).then(async (data) => { if (data?.user) { setAccountSession(true); const response = await fetch("/api/resumes"); if (response.ok) { const savedResumes = await response.json(); const mapped = savedResumes.map((item: { id:string; title:string; data:ResumeData; updatedAt?:string }) => normalizeResume({ ...item.data, id:item.id, title:item.title })); if (mapped.length) { setIsExample(Boolean(mapped[0].isExample)); setResume(mapped[0]); setResumeList(mapped.slice(1)); const history=await fetch(`/api/resumes/${mapped[0].id}/versions`); if(history.ok){const rows=await history.json();setVersions(rows.map((item:{id:string;label:string|null;createdAt:string;data:ResumeData})=>({label:item.label??"Saved version",date:item.createdAt,data:item.data})));} } } } }).catch(() => undefined);
   }, []);
+
+  useEffect(() => {
+    if (modal !== "plans") return;
+    if (!accountSession) { setAiSubscriptionStatus(null); setBillingStatusLoading(false); return; }
+    let cancelled = false;
+    setBillingStatusLoading(true);
+    void fetch("/api/billing/status", { cache:"no-store" }).then(async (response) => {
+      if (!response.ok) throw new Error("Could not load billing status.");
+      return response.json();
+    }).then((status) => {
+      if (!cancelled) setAiSubscriptionStatus({ active:Boolean(status.active), cancellable:Boolean(status.cancellable), renewalDisabled:Boolean(status.renewalDisabled), accessUntil:typeof status.accessUntil === "string" ? status.accessUntil : null });
+    }).catch(() => { if (!cancelled) setAiSubscriptionStatus(null); }).finally(() => { if (!cancelled) setBillingStatusLoading(false); });
+    return () => { cancelled = true; };
+  }, [modal, accountSession]);
 
   useEffect(() => {
     setLastEdited((current) => ({ ...current, [resume.id]: new Date().toISOString() }));
@@ -200,6 +248,17 @@ export default function Home() {
       if (!response.ok) { showToast(result.error ?? "Checkout could not start."); return; }
       window.location.assign(result.authorizationUrl);
     } catch { showToast("Could not connect to Paystack. Please try again."); }
+  };
+  const cancelAiSubscription = async () => {
+    setCancellingAiSubscription(true);
+    try {
+      const response = await fetch("/api/billing/cancel", { method:"POST" });
+      const result = await response.json();
+      if (!response.ok) { showToast(result.error ?? "Could not cancel the AI subscription."); return; }
+      setAiSubscriptionStatus((current) => current ? { ...current, cancellable:false, renewalDisabled:true } : current);
+      showToast("AI subscription cancelled. Access remains active until the end of the paid period.");
+    } catch { showToast("Could not connect to Paystack. Please try again."); }
+    finally { setCancellingAiSubscription(false); }
   };
   const authorizeExport = async () => {
     try {
@@ -329,17 +388,11 @@ export default function Home() {
     const missing=terms.filter((term)=>!resumeTerms.has(term));
     return {found,missing,total:terms.length,score:terms.length?Math.round(found.length/terms.length*100):0};
   }, [jobDescription, resume]);
-  const navigationItems: Section[] = [...orderedSections, "tailor", "import", "versions"];
-  const activeNavigationIndex = navigationItems.indexOf(active);
-  const moveActiveNavigation = (offset: number) => {
-    const next = navigationItems[activeNavigationIndex + offset];
-    if (next) setActive(next);
-  };
-
   return <>
     <header className="topbar">
       <div style={{ display:"flex", alignItems:"center" }}><div className="brand"><span className="brand-mark" aria-hidden="true">f</span> forme</div><span className="crumbs">My resumes　/　{resume.title}</span></div>
       <div className="top-actions">
+        <div className="toolbar-scroll-actions">
         <ThemeToggle/>
         <span className={`save-state ${accountSession && syncState === "error" ? "sync-state-error" : ""}`} role="status" aria-live="polite"><span className="save-indicator" aria-hidden="true">{!saved || syncState === "error" ? <i className="save-dot" style={{ background:syncState === "error" ? "var(--brick)" : undefined }} /> : <CheckedIcon size={14} color="var(--success)" aria-hidden="true"/>}</span>{!saved ? "Saving…" : accountSession ? syncState === "error" ? "Sync failed" : syncState === "saving" ? "Syncing…" : syncState === "synced" ? "Saved" : "Local draft saved" : "Saved on this device"}</span>
         {accountSession && syncState === "error" && <button className="sync-retry" onClick={retrySync}>Retry sync</button>}
@@ -348,27 +401,24 @@ export default function Home() {
         <button className="button small toolbar-export" aria-label="Export as DOCX" title="Export as DOCX" onClick={() => void exportDocx()}><DownloadIcon size={15}/>DOCX</button>
         <button className="button small toolbar-export" aria-label="Export as PDF" title="Export as PDF" onClick={() => void exportPdf()}><DownloadIcon size={15}/>PDF</button>
         <button className="button primary small" onClick={() => setModal("account")}>{accountSession ? "Account" : "Sign in"}</button>
+        </div>
+        <details ref={toolbarMoreRef} className="toolbar-more" onToggle={(event) => { if (event.currentTarget.open) resetDropdownClose(); }} onPointerMove={resetDropdownClose} onWheel={resetDropdownClose} onKeyDown={resetDropdownClose}><summary aria-label="More resume actions"><Menu size={21} aria-hidden="true"/><span className="sr-only">More actions</span></summary><div className="toolbar-menu" onScroll={resetDropdownClose}><a className="button small" href="/privacy">Privacy</a><button className="button small" onClick={() => setModal("plans")}>Plans</button><button className="button small" onClick={() => setModal("share")}><LinkIcon size={15}/>Share</button></div></details>
       </div>
-      <details className="toolbar-more"><summary aria-label="More resume actions"><MoreHorizontal size={21} aria-hidden="true"/><span className="sr-only">More actions</span></summary><div className="toolbar-menu"><a className="button small" href="/privacy">Privacy</a><button className="button small" onClick={() => setModal("plans")}>Plans</button><button className="button small" onClick={() => setModal("share")}><LinkIcon size={15}/>Share</button></div></details>
     </header>
     {showDashboard ? <main className="dashboard"><div className="dashboard-heading"><div><div className="eyebrow">Resume desk</div><h1>Your resumes</h1><p>Pick up where you left off or start a fresh draft.</p></div><button className="button primary" onClick={startBlank}>Start a new resume</button></div><div className="resume-grid">{[resume, ...resumeList.filter((item) => item.id !== resume.id)].map((item) => <ResumeTile key={item.id} resume={item} lastEdited={formatEdited(lastEdited[item.id])} current={item.id === resume.id} onOpen={() => switchResume(item.id)}/>)}</div></main> : <><div className="mobile-tabs" role="group" aria-label="Workspace view"><button type="button" aria-pressed={mobileView === "edit"} className={mobileView === "edit" ? "active" : ""} onClick={() => setMobileView("edit")}>Edit</button><button type="button" aria-pressed={mobileView === "preview"} className={mobileView === "preview" ? "active" : ""} onClick={() => setMobileView("preview")}>Preview</button></div><main className={`workspace mobile-${mobileView}`}>
-      <nav className="rail" aria-label="Resume navigation">
-        <div className="mobile-section-nav">
-          <button type="button" className="button small" aria-label="Previous section or tool" disabled={activeNavigationIndex <= 0} onClick={() => moveActiveNavigation(-1)}>←</button>
-          <label className="sr-only" htmlFor="mobile-section-picker">Choose a resume section or tool</label>
-          <FormeSelect id="mobile-section-picker" value={active} onChange={(value) => setActive(value as Section)} options={navigationItems.map((key) => ({ value:key, label:sectionNames[key] }))}/>
-          <button type="button" className="button small" aria-label="Next section or tool" disabled={activeNavigationIndex >= navigationItems.length - 1} onClick={() => moveActiveNavigation(1)}>→</button>
-        </div>
-        <div className="rail-desktop-nav">
-        {resumeList.length > 0 && <div className="field" style={{ padding:"0 6px 8px" }}><label htmlFor="resume-switcher">My resumes</label><FormeSelect id="resume-switcher" value="current" onChange={switchResume} options={[{ value:"current", label:resume.title || "Untitled resume" }, ...resumeList.map((item) => ({ value:item.id, label:item.title || "Untitled resume" }))]}/></div>}
-        <div className="rail-label">Your resume</div><p className="reorder-help">Drag sections to reorder, or focus one and press Alt + an arrow key.</p>
-        {orderedSections.map((key, index) => <button key={key} draggable={key !== "contact"} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" onKeyDown={(event) => { if (key === "contact" || !event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return; event.preventDefault(); const current = normalizeSectionOrder(resume.sectionOrder); const from = current.indexOf(key); const to = from + (event.key === "ArrowUp" ? -1 : 1); if (to >= 0 && to < current.length) moveSection(key, current[to]); }} onDragStart={(event) => { if (key === "contact") return; draggedSection.current = key; event.dataTransfer.effectAllowed = "move"; }} onDragOver={(event) => { if (key !== "contact") event.preventDefault(); }} onDrop={(event) => { event.preventDefault(); const from = draggedSection.current; if (from && key !== "contact") moveSection(from, key); draggedSection.current = null; }} onDragEnd={() => { draggedSection.current = null; }} className={`rail-item ${active === key ? "active" : ""}`} data-section={key} onClick={() => setActive(key)}><span className="rail-icon" aria-hidden="true">{sectionIcons[key]}</span><span className="rail-name">{sectionNames[key]}{key !== "contact" && <span className="drag-hint" aria-hidden="true">⠿</span>}</span><span className={`section-status ${isSectionComplete(key, resume) ? "complete" : "empty"}`} aria-label={isSectionComplete(key, resume) ? "Complete" : "Empty"}>{isSectionComplete(key, resume) ? <CheckedIcon size={14} color="var(--success)" aria-hidden="true"/> : "–"}</span></button>)}
-        <div className="rail-label">More tools</div>
-        {(["tailor", "import", "versions"] as Section[]).map((key) => <button key={key} className={`rail-item ${active === key ? "active" : ""}`} data-section={key} onClick={() => setActive(key)}><span className="rail-icon">{sectionIcons[key]}</span>{sectionNames[key]}</button>)}
-        <div className="progress-card"><div className="progress-heading"><b>Sections with details</b><span>{completedSectionCount}/{orderedSections.length}</span></div><p>Counts sections with content, including optional sections.</p><div className="progress-line" role="progressbar" aria-label="Resume sections with details" aria-valuemin={0} aria-valuemax={orderedSections.length} aria-valuenow={completedSectionCount} aria-valuetext={`${completedSectionCount} of ${orderedSections.length} sections contain details`}><span style={{ width:`${sectionProgress}%` }} /></div></div>
-        </div>
-      </nav>
       <section className="editor" aria-label="Resume editor"><div className="editor-inner">
+        <nav className="section-picker-bar" aria-label="Resume sections and tools">
+          <details ref={sectionPickerRef} className="section-picker" onToggle={(event) => { if (event.currentTarget.open) resetDropdownClose(); }} onPointerMove={resetDropdownClose} onWheel={resetDropdownClose} onKeyDown={resetDropdownClose}>
+            <summary aria-label={`Choose resume section or tool. Current: ${sectionNames[active]}`}><span className="section-picker-current"><span className="section-picker-icon" aria-hidden="true">{sectionIcons[active]}</span><span>{sectionNames[active]}</span></span><ChevronDown size={16} aria-hidden="true"/></summary>
+            <div className="section-picker-menu" onScroll={resetDropdownClose}>
+              <div className="section-picker-group"><div className="section-picker-label">Your resume</div><p className="section-picker-hint">Drag to reorder sections.</p>
+                {orderedSections.map((key) => <button key={key} draggable={key !== "contact"} aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" title={sectionNames[key]} aria-label={`Open ${sectionNames[key]} section${key !== "contact" ? ". Drag or use Alt and arrow keys to reorder." : ""}`} onKeyDown={(event) => { if (key === "contact" || !event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return; event.preventDefault(); const current = normalizeSectionOrder(resume.sectionOrder); const from = current.indexOf(key); const to = from + (event.key === "ArrowUp" ? -1 : 1); if (to >= 0 && to < current.length) moveSection(key, current[to]); }} onDragStart={(event) => { if (key === "contact") return; draggedSection.current = key; event.dataTransfer.effectAllowed = "move"; }} onDragOver={(event) => { if (key !== "contact") event.preventDefault(); }} onDrop={(event) => { event.preventDefault(); const from = draggedSection.current; if (from && key !== "contact") moveSection(from, key); draggedSection.current = null; }} onDragEnd={() => { draggedSection.current = null; }} className={`section-picker-item ${active === key ? "active" : ""}`} data-section={key} onClick={(event) => { setActive(key); event.currentTarget.closest("details")?.removeAttribute("open"); }}><span className="section-picker-item-icon" aria-hidden="true">{sectionIcons[key]}</span><span className="section-picker-item-name">{sectionNames[key]}</span>{key !== "contact" && <span className="drag-hint" aria-hidden="true">⠿</span>}<span className={`section-status ${isSectionComplete(key, resume) ? "complete" : "empty"}`} aria-label={isSectionComplete(key, resume) ? "Complete" : "Empty"}>{isSectionComplete(key, resume) ? <CheckedIcon size={14} color="var(--success)" aria-hidden="true"/> : "–"}</span></button>)}
+              </div>
+              <div className="section-picker-group"><div className="section-picker-label">More tools</div>{(["tailor", "import", "versions"] as Section[]).map((key) => <button key={key} title={sectionNames[key]} aria-label={`Open ${sectionNames[key]}`} className={`section-picker-item ${active === key ? "active" : ""}`} data-section={key} onClick={(event) => { setActive(key); event.currentTarget.closest("details")?.removeAttribute("open"); }}><span className="section-picker-item-icon" aria-hidden="true">{sectionIcons[key]}</span><span className="section-picker-item-name">{sectionNames[key]}</span></button>)}</div>
+            </div>
+          </details>
+          <div className="section-progress-compact"><div><b>Sections with details</b><span>{completedSectionCount}/{orderedSections.length}</span></div><div className="progress-line" role="progressbar" aria-label="Resume sections with details" aria-valuemin={0} aria-valuemax={orderedSections.length} aria-valuenow={completedSectionCount} aria-valuetext={`${completedSectionCount} of ${orderedSections.length} sections contain details`}><span style={{ width:`${sectionProgress}%` }} /></div></div>
+        </nav>
         {accountSession && syncState === "error" && <div className="sync-alert" role="alert"><div><b>Account sync failed.</b><p>{syncError || "We could not save your latest changes to your account."} {saved ? "Your latest draft is saved on this device." : "Local saving also needs attention; keep this page open while you recover your text."}</p></div><button className="button small" onClick={retrySync}>Retry sync</button></div>}
         <div className="eyebrow">Resume workspace</div><h1>{active === "tailor" ? "Tailor to a role" : active === "import" ? "Bring in your resume" : active === "versions" ? "Resume versions" : sectionNames[active]}</h1><p className="subhead">{active === "contact" ? "Start with the details you want hiring teams to use to reach you." : active === "summary" ? "A concise introduction to the work you do and the value you bring." : active === "experience" ? "Lead with outcomes and details that are true to your work." : "Keep your details clear, specific and easy to scan."}</p>
         {active === "contact" && <><div className="panel-heading"><div><h2>Contact information</h2><p>Use a professional email and a location where you are open to work.</p></div></div><div className="field-grid"><Field label="Full name" value={resume.fullName} onChange={(v) => update("fullName", v)} placeholder="e.g. Ada Okafor"/><Field label="Professional title" value={resume.role} onChange={(v) => update("role", v)} placeholder="e.g. Product designer"/><Field label="Email address" value={resume.email} onChange={(v) => update("email", v)} type="email" placeholder="e.g. ada@example.com"/><div className="field"><label htmlFor="phone-region">Phone number</label><div className="phone-field"><FormeSelect id="phone-region" ariaLabel="Phone country code" className="phone-country-select" value={getPhoneCountryCode(resume)} onChange={(code) => { update("phoneCountryCode",code); update("phone", getNationalPhoneNumber(resume) ? `${code} ${getNationalPhoneNumber(resume)}` : ""); }} options={diallingRegions.map((item) => ({ key:item.region, value:item.code, label:`${item.region} (${item.code})` }))}/><input aria-label="Phone number" type="tel" value={getNationalPhoneNumber(resume)} onChange={(e) => { update("phoneCountryCode",getPhoneCountryCode(resume)); update("phone",e.target.value.trim() ? `${getPhoneCountryCode(resume)} ${e.target.value}` : ""); }} placeholder="e.g. 803 123 4567" autoComplete="tel-national"/></div></div><div className="field"><label htmlFor="city-region">City or town</label><input id="city-region" value={resume.location} onChange={(e)=>update("location",e.target.value)} placeholder="e.g. Lagos" autoComplete="address-level2"/></div><div className="field"><label htmlFor="location-region">Country or region</label><FormeSelect id="location-region" value={resume.locationRegion ?? "Nigeria"} onChange={(value)=>update("locationRegion",value)} options={locationRegions.map((region) => ({ value:region, label:region }))}/></div><Field label="Portfolio or LinkedIn" value={resume.website} onChange={(v) => update("website", v)} placeholder="e.g. linkedin.com/in/adaokafor"/><Field className="full" label="Resume title" value={resume.title} onChange={(v) => update("title", v)} placeholder="e.g. Product designer resume" /></div><div className="bottom-note">Your contact details appear at the top of your resume. Only include information you are comfortable sharing.</div></>}
@@ -390,7 +440,7 @@ export default function Home() {
     {modal === "tailor" && <Modal title="Tailor for a job" onClose={() => setModal(null)}><Tailor resume={resume} jobDescription={jobDescription} setJobDescription={setJobDescription} match={match} coverLetter={coverLetter} setCoverLetter={setCoverLetter} onAi={(target) => { if (target) openAi("tailor", resume.experience[target.experience].bullets[target.bullet], target, jobDescription); }} onCoverLetter={() => openAi("cover-letter", `${resume.summary}\n${resume.experience.flatMap((e) => [e.role,e.company,...e.bullets]).join("\n")}`.slice(0,5000), null, jobDescription)} exportText={exportText}/></Modal>}
     {modal === "versions" && <Modal title="Saved versions" onClose={() => setModal(null)}><p>Restore a saved checkpoint to continue from that draft.</p>{versions.length ? versions.map((v,i) => <div className="entry-card" key={`${v.date}-${i}`} style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}><div><b style={{fontSize:12}}>{v.label}</b><div className="field-note">{new Date(v.date).toLocaleString()}</div></div><button className="button small" onClick={() => restoreVersion(v.data)}>Restore</button></div>) : <div className="notice">No versions saved yet.</div>}<button className="button small" onClick={addVersion}><HistoryCircleIcon size={15}/>Save current version</button></Modal>}
     {modal === "account" && <Modal title={accountSession ? "Your account" : "Keep your resume with you"} onClose={() => setModal(null)}><p>{accountSession ? "Your signed-in resume is synced to your account. Local autosave is also enabled in this browser." : "Create an account or sign in to sync resumes across devices. You can also keep working with local autosave in this browser."}</p><div className="modal-actions">{accountSession ? <><DataExportButton/><button className="button danger" disabled={deletingAccount} onClick={async () => { if (!window.confirm("Delete your account and all saved resumes? This cannot be undone.")) return; setDeletingAccount(true); try { const response = await fetch("/api/account", { method:"DELETE" }); if (!response.ok) throw new Error("Could not delete the account. Please sign in again."); localStorage.removeItem(storageKey); const { signOut } = await import("next-auth/react"); await signOut({ callbackUrl:"/" }); } catch (error) { showToast(error instanceof Error ? error.message : "Could not delete the account."); setDeletingAccount(false); } }}>{deletingAccount ? "Deleting account…" : "Delete account and data"}</button><button className="button primary" onClick={async () => { const { signOut } = await import("next-auth/react"); await signOut({ callbackUrl:"/" }); }}>Sign out</button></> : <><a className="button" href="/signin?mode=signup">Create account</a><a className="button primary" href="/signin">Sign in</a></>}</div></Modal>}
-    {modal === "plans" && <Modal title="Forme plans" onClose={() => setModal(null)}><div className="notice">One free export trial and one free AI assistance trial per account. The export trial covers one PDF or DOCX download.</div><div className="entry-card"><b>Export unlock · ₦1,500 once</b><p>Unlimited PDF and DOCX exports.</p><button className="button primary" onClick={() => void startCheckout("exports")}>Unlock exports</button></div><div className="entry-card"><b>AI Premium · ₦3,000/month</b><p>More resume assistance with a 20-request-per-minute limit while subscribed. Cancel any time; access continues through the paid period.</p><button className="button primary" onClick={() => void startCheckout("ai")}>Start monthly AI plan</button><button className="button" onClick={async () => { const response=await fetch("/api/billing/cancel",{method:"POST"}); const result=await response.json(); if(response.ok) showToast("AI subscription cancelled. Access remains active until the end of the paid period."); else showToast(result.error??"Could not cancel the AI subscription."); }}>Cancel AI subscription</button></div></Modal>}
+    {modal === "plans" && <Modal title="Forme plans" onClose={() => setModal(null)}><div className="notice plan-trial-note"><b>Free trials · once per account</b><p>Try one AI rewrite and one export. The export trial covers one PDF or DOCX download.</p></div><div className="plan-options"><section className="plan-option" aria-labelledby="exports-plan-title"><h3 id="exports-plan-title">Unlimited exports</h3><div className="plan-price"><strong>₦1,500</strong><span>one-time</span></div><p>Unlock unlimited PDF and DOCX downloads after your free export trial.</p><button className="button primary" onClick={() => void startCheckout("exports")}>Unlock exports</button></section><section className="plan-option" aria-labelledby="ai-plan-title"><h3 id="ai-plan-title">AI Premium</h3><div className="plan-price"><strong>₦3,000</strong><span>per month</span></div><p>Get more AI assistance, up to 20 requests per minute while subscribed. Cancel anytime; access continues through the paid period.</p>{aiSubscriptionStatus?.active ? <><div className="plan-subscription-status" role="status"><span>{aiSubscriptionStatus.renewalDisabled ? `Renewal canceled. Access continues through ${aiSubscriptionStatus.accessUntil ? new Date(aiSubscriptionStatus.accessUntil).toLocaleDateString(undefined, { year:"numeric", month:"short", day:"numeric" }) : "the end of your paid period"}.` : `AI Premium access through ${aiSubscriptionStatus.accessUntil ? new Date(aiSubscriptionStatus.accessUntil).toLocaleDateString(undefined, { year:"numeric", month:"short", day:"numeric" }) : "your paid period"}.`}</span>{!aiSubscriptionStatus.renewalDisabled && <button className="button" disabled={cancellingAiSubscription || billingStatusLoading} onClick={() => void cancelAiSubscription()}>{cancellingAiSubscription ? "Cancelling…" : "Cancel AI subscription"}</button>}</div>{!aiSubscriptionStatus.renewalDisabled && !aiSubscriptionStatus.cancellable && <p className="plan-status-help">Forme will try to retrieve your subscription details when you cancel. If Paystack is temporarily unavailable, try again shortly.</p>}</> : <button className="button primary" disabled={billingStatusLoading} onClick={() => void startCheckout("ai")}>{billingStatusLoading ? "Checking subscription…" : "Start monthly AI plan"}</button>}</section></div></Modal>}
     {modal === "share" && <Modal title="Share a public resume" onClose={() => setModal(null)}><div className="notice">Anyone with this link can view the contact details and resume content above. Share it only with people you trust. You can turn the link off here at any time.</div>{!accountSession ? <p>Sign in and save this resume to create a public link.</p> : shareUrl ? <><div className="field"><label htmlFor="share-url">Public link</label><input id="share-url" readOnly value={shareUrl}/></div><div className="modal-actions"><button className="button" onClick={() => void navigator.clipboard.writeText(shareUrl).then(() => showToast("Link copied."))}><LinkIcon size={15}/>Copy link</button><button className="button" onClick={() => void revokeShareLink()}>Turn off public link</button></div></> : <div className="modal-actions"><button className="button primary" disabled={!resume.id.startsWith("c")} onClick={() => void createShareLink()}><LinkIcon size={15}/>Create public link</button></div>}</Modal>}
     {notice && <div role="status" className="toast">{notice}</div>}
   </>;

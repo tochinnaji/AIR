@@ -23,6 +23,7 @@ model User {
   aiTrialUsed    Boolean   @default(false)
   aiTrialClaimedAt DateTime?
   aiSubscriptionUntil DateTime?
+  aiSubscriptionRenewalDisabledAt DateTime?
   paystackSubscriptionCode String?
   paystackEmailTokenEnc String?
   payments       Payment[]

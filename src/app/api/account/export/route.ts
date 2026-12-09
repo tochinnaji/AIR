@@ -19,6 +19,7 @@ export async function GET() {
       exportPremium: true,
       aiTrialUsed: true,
       aiSubscriptionUntil: true,
+      aiSubscriptionRenewalDisabledAt: true,
       payments: { orderBy: { createdAt: "desc" }, select: { reference: true, product: true, amountKobo: true, currency: true, status: true, createdAt: true, paidAt: true } },
       resumes: {
         orderBy: { updatedAt: "desc" },
