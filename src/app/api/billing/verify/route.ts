@@ -9,7 +9,7 @@ export async function GET(request: Request) {
   const session = await auth();
   const url = new URL(request.url);
   const reference = url.searchParams.get("reference") ?? "";
-  const returnTo = new URL("/", request.url);
+  const returnTo = new URL("/builder", request.url);
   if (!session?.user?.id) { returnTo.searchParams.set("billing", "signin"); return NextResponse.redirect(returnTo); }
   const payment = await db.payment.findUnique({ where: { reference } });
   if (!payment || payment.userId !== session.user.id) { returnTo.searchParams.set("billing", "failed"); return NextResponse.redirect(returnTo); }
