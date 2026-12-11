@@ -1,6 +1,7 @@
 "use client";
 
 import { Select } from "@base-ui/react/select";
+import { ChevronDown } from "lucide-react";
 
 export type FormeSelectOption = { value: string; label: string; key?: string };
 
@@ -36,7 +37,7 @@ export function FormeSelect({
     >
       <Select.Trigger id={id} className={`forme-select-trigger ${className}`} aria-label={ariaLabel}>
         <Select.Value />
-        <Select.Icon className="forme-select-chevron" aria-hidden="true">⌄</Select.Icon>
+        <Select.Icon className="forme-select-chevron" aria-hidden="true"><ChevronDown size={16} strokeWidth={1.8}/></Select.Icon>
       </Select.Trigger>
       <Select.Portal>
         <Select.Positioner className="forme-select-positioner" sideOffset={4}>
