@@ -804,6 +804,10 @@ html[data-theme="dark"] .site-hero h1 span { color:#A9CBAA; }
 .site-footer nav a:hover { color:var(--site-green); text-decoration:underline; }
 .site-landing #how-it-works,.site-landing #features,.site-landing #privacy,.site-landing #faq,.site-landing #templates { scroll-margin-top:94px; }
 html { scroll-behavior:smooth; }
+@media(min-width:721px) {
+  .site-hero-inner { padding:clamp(24px,4vh,40px) 0 clamp(28px,4.5vh,44px); }
+  .site-hero-paper .resume-page { min-height:min(297mm,140cqi,calc(100dvh - 240px)); }
+}
 @media(max-width:1000px) {
   .site-header-inner { width:calc(100% - 40px); }
   .site-nav a { padding-inline:11px; font-size:13px; }
