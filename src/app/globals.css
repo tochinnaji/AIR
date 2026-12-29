@@ -1028,6 +1028,44 @@ html { scroll-behavior:smooth; }
 [data-theme="dark"] .mobile-tabs button,[data-theme="dark"] .mobile-tabs button.active { color:#173D2C; }
 [data-theme="dark"] .mobile-tabs button.active { border-bottom-color:#173D2C; }
 [data-theme="dark"] .section-picker summary:hover,[data-theme="dark"] .section-picker[open] summary,[data-theme="dark"] .section-picker:focus-within summary { border-color:#173D2C; background:#F0E5CF; color:#18221B; }
+/* Dark surfaces rise in brightness from the canvas to panels and popovers. */
+[data-theme="dark"] {
+  --desk:#10251B;
+  --preview-desk:#142B20;
+  --paper:#203D2E;
+  --floating-surface:#315440;
+  --control-surface:#284735;
+  --dropdown-edge:#64856E;
+  --ink:#F4E9D2;
+  --slate:#D0DDCF;
+  --line:#496653;
+}
+[data-theme="dark"] .topbar,[data-theme="dark"] .mobile-tabs { background:var(--desk); color:var(--ink); border-color:var(--line); }
+[data-theme="dark"] .topbar .brand,[data-theme="dark"] .topbar .crumbs,[data-theme="dark"] .topbar .save-state,
+[data-theme="dark"] .mobile-tabs button,[data-theme="dark"] .mobile-tabs button.active { color:var(--ink); }
+[data-theme="dark"] .mobile-tabs button.active { border-bottom-color:var(--primary); }
+[data-theme="dark"] .topbar .brand-mark { background:var(--primary); color:var(--desk); }
+[data-theme="dark"] .toolbar-menu,[data-theme="dark"] .section-picker-menu,[data-theme="dark"] .forme-select-popup,
+[data-theme="dark"] .toolbar-more summary,[data-theme="dark"] .section-picker summary,[data-theme="dark"] .forme-select-trigger,
+[data-theme="dark"] .preview-toolbar,[data-theme="dark"] .toolbar-menu .button {
+  background:var(--floating-surface); color:var(--ink); border-color:var(--dropdown-edge);
+}
+[data-theme="dark"] .preview-title,[data-theme="dark"] .preview-toolbar .zoom-label,
+[data-theme="dark"] .section-picker-menu .section-picker-item,[data-theme="dark"] .forme-select-item,
+[data-theme="dark"] .forme-select-chevron { color:var(--ink); }
+[data-theme="dark"] .section-picker-menu .section-picker-label,[data-theme="dark"] .section-picker-menu .section-picker-hint,
+[data-theme="dark"] .section-picker-menu .drag-hint { color:var(--slate); }
+[data-theme="dark"] .section-picker-menu .section-picker-item:hover,[data-theme="dark"] .section-picker-menu .section-picker-item:focus-visible,
+[data-theme="dark"] .section-picker-menu .section-picker-item.active,[data-theme="dark"] .forme-select-item[data-highlighted],
+[data-theme="dark"] .toolbar-menu .button:hover,[data-theme="dark"] .toolbar-menu .button:focus-visible,
+[data-theme="dark"] .section-picker summary:hover,[data-theme="dark"] .section-picker[open] summary,
+[data-theme="dark"] .section-picker:focus-within summary { background:#41664D; color:#FFF4DF; }
+[data-theme="dark"] .field input,[data-theme="dark"] .field textarea,[data-theme="dark"] .field select,
+[data-theme="dark"] .tag-input,[data-theme="dark"] .phone-field select,[data-theme="dark"] .phone-field input {
+  background:var(--control-surface); color:var(--ink); border-color:var(--line);
+}
+[data-theme="dark"] .field input::placeholder,[data-theme="dark"] .field textarea::placeholder { color:var(--slate); }
+[data-theme="dark"] .resume-page { background:#fff; color:var(--resume-ink); }
 @media print {
   @page { size:A4; margin:0; }
   @page resume-letter { size:letter; margin:0; }
