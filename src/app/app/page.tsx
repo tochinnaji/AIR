@@ -2,7 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Award, BriefcaseBusiness, ChevronDown, FolderKanban, GraduationCap, Menu, Sparkles, UserRound, Wrench } from "lucide-react";
+import { Award, BriefcaseBusiness, ChevronDown, FolderKanban, GraduationCap, Menu, Sparkles, UserRound, Wrench, X } from "lucide-react";
 import type { Education, Experience, ResumeData, ResumeSection } from "@/lib/resume";
 import { diallingRegions, emptyEducation, emptyExperience, getNationalPhoneNumber, getPhoneCountryCode, getResumeLocation, getResumePhone, initialResume, locationRegions } from "@/lib/resume";
 import type { ImportedResume } from "@/lib/resume-import";
@@ -45,6 +45,7 @@ export default function Home() {
   const [lastEdited, setLastEdited] = useState<Record<string, string>>({});
   const [showDashboard, setShowDashboard] = useState(false);
   const [mobileView, setMobileView] = useState<"edit" | "preview">("edit");
+  const [moreActionsOpen, setMoreActionsOpen] = useState(false);
   const [active, setActive] = useState<Section>("contact");
   const [saved, setSaved] = useState(true);
   const [syncState, setSyncState] = useState<"idle" | "saving" | "synced" | "error">("idle");
@@ -92,6 +93,7 @@ export default function Home() {
   const closeDropdowns = () => {
     sectionPickerRef.current?.removeAttribute("open");
     toolbarMoreRef.current?.removeAttribute("open");
+    setMoreActionsOpen(false);
     if (dropdownCloseTimer.current) clearTimeout(dropdownCloseTimer.current);
     dropdownCloseTimer.current = null;
   };
@@ -111,8 +113,13 @@ export default function Home() {
       closeDropdowns();
     };
     document.addEventListener("pointerdown", closeOnOutsideClick, true);
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeDropdowns();
+    };
+    document.addEventListener("keydown", closeOnEscape);
     return () => {
       document.removeEventListener("pointerdown", closeOnOutsideClick, true);
+      document.removeEventListener("keydown", closeOnEscape);
       if (dropdownCloseTimer.current) clearTimeout(dropdownCloseTimer.current);
     };
   }, []);
@@ -403,7 +410,7 @@ export default function Home() {
         <button className="button small toolbar-export" aria-label="Export as PDF" title="Export as PDF" onClick={() => void exportPdf()}><DownloadIcon size={15}/>PDF</button>
         <button className="button primary small" onClick={() => setModal("account")}>{accountSession ? "Account" : "Sign in"}</button>
         </div>
-        <details ref={toolbarMoreRef} className="toolbar-more" onToggle={(event) => { if (event.currentTarget.open) resetDropdownClose(); }} onPointerMove={resetDropdownClose} onWheel={resetDropdownClose} onKeyDown={resetDropdownClose}><summary aria-label="More resume actions"><Menu size={21} aria-hidden="true"/><span className="sr-only">More actions</span></summary><div className="toolbar-menu" onScroll={resetDropdownClose}><a className="button small" href="/privacy">Privacy</a><button className="button small" onClick={() => setModal("plans")}>Plans</button><button className="button small" onClick={() => setModal("share")}><LinkIcon size={15}/>Share</button></div></details>
+        <details ref={toolbarMoreRef} className="toolbar-more" onToggle={(event) => { const open = event.currentTarget.open; setMoreActionsOpen(open); if (open) resetDropdownClose(); }} onPointerMove={resetDropdownClose} onWheel={resetDropdownClose} onKeyDown={resetDropdownClose}><summary aria-label={moreActionsOpen ? "Close resume actions" : "More resume actions"} aria-expanded={moreActionsOpen}>{moreActionsOpen ? <X size={21} aria-hidden="true"/> : <Menu size={21} aria-hidden="true"/>}<span className="sr-only">{moreActionsOpen ? "Close actions" : "More actions"}</span></summary><div className="toolbar-menu" onScroll={resetDropdownClose}><a className="button small" href="/privacy" onClick={closeDropdowns}>Privacy</a><button className="button small" onClick={() => { closeDropdowns(); setModal("plans"); }}>Plans</button><button className="button small" onClick={() => { closeDropdowns(); setModal("share"); }}><LinkIcon size={15}/>Share</button></div></details>
       </div>
     </header>
     {showDashboard ? <main className="dashboard"><div className="dashboard-heading"><div><div className="eyebrow">Resume desk</div><h1>Your resumes</h1><p>Pick up where you left off or start a fresh draft.</p></div><button className="button primary" onClick={startBlank}>Start a new resume</button></div><div className="resume-grid">{[resume, ...resumeList.filter((item) => item.id !== resume.id)].map((item) => <ResumeTile key={item.id} resume={item} lastEdited={formatEdited(lastEdited[item.id])} current={item.id === resume.id} onOpen={() => switchResume(item.id)}/>)}</div></main> : <><div className="mobile-tabs" role="group" aria-label="Workspace view"><button type="button" aria-pressed={mobileView === "edit"} className={mobileView === "edit" ? "active" : ""} onClick={() => setMobileView("edit")}>Edit</button><button type="button" aria-pressed={mobileView === "preview"} className={mobileView === "preview" ? "active" : ""} onClick={() => setMobileView("preview")}>Preview</button></div><main className={`workspace mobile-${mobileView}`}>
