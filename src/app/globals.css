@@ -47,6 +47,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .toolbar-more[open] .toolbar-menu,.toolbar-more:hover .toolbar-menu,.toolbar-more:focus-within .toolbar-menu { display:flex; }
 .toolbar-menu .button { width:100%; min-height:44px; justify-content:flex-start; background:var(--paper); color:var(--ink); }
 .toolbar-menu .button:hover { background:color-mix(in srgb,var(--primary) 9%,var(--paper)); border-color:var(--primary); color:var(--primary-text); }
+@media (hover:none), (pointer:coarse) {
+  .toolbar-more:hover .toolbar-menu,.toolbar-more:focus-within .toolbar-menu { display:none; }
+  .toolbar-more[open] .toolbar-menu { display:flex; }
+}
 .theme-toggle { position:fixed; right:22px; bottom:22px; z-index:45; width:48px; height:48px; min-height:48px; display:grid; place-items:center; padding:0; border:1px solid var(--line); border-radius:50%; background:var(--paper); color:var(--primary-text); box-shadow:0 3px 12px #0F172A22; font-size:22px; transition:background-color .16s,border-color .16s,color .16s,transform .16s; }
 .theme-toggle span:first-child { font-size:22px; line-height:1; }
 .theme-toggle-label { display:none; }
